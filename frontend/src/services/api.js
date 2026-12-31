@@ -1,10 +1,46 @@
-const DEFAULT_API_URL =
-    import.meta.env.VITE_API_URL || "/api";
+const ENV_API_BASE_URL = (
+    import.meta.env.VITE_API_BASE_URL ||
+    import.meta.env.VITE_API_URL ||
+    ""
+).trim();
+
+export const DEFAULT_API_URL = ENV_API_BASE_URL
+    ? normalizeApiBaseUrl(ENV_API_BASE_URL)
+    : "/api";
+
+export function normalizeApiBaseUrl(baseUrl) {
+    const raw = String(baseUrl ?? "").trim().replace(/\/+$/, "");
+
+    if (!raw) {
+        return "/api";
+    }
+
+    if (/^https?:\/\//i.test(raw)) {
+        try {
+            const url = new URL(raw);
+            const pathname = url.pathname.replace(/\/+$/, "");
+
+            if (!pathname) {
+                url.pathname = "/api";
+                return url.toString().replace(/\/+$/, "");
+            }
+
+            if (!pathname.endsWith("/api")) {
+                url.pathname = `${pathname}/api`;
+                return url.toString().replace(/\/+$/, "");
+            }
+
+            return `${url.origin}${pathname}`;
+        } catch {
+            return raw;
+        }
+    }
+
+    return raw;
+}
 
 function normalizeBase(baseUrl) {
-    return (baseUrl || DEFAULT_API_URL)
-        .trim()
-        .replace(/\/+$/, "");
+    return normalizeApiBaseUrl(baseUrl || DEFAULT_API_URL);
 }
 
 async function request(
@@ -103,7 +139,7 @@ async function request(
 
         if (error?.name === "AbortError") {
             throw new Error(
-                "Request timed out. Please try again."
+                "Request timed out. If the server was sleeping, please try again."
             );
         }
 
@@ -113,7 +149,7 @@ async function request(
 
         throw new Error(
             error?.message === "Failed to fetch"
-                ? "Cannot reach the Nove backend. Check your API URL and backend status."
+                ? "Cannot reach the Nove backend. Check your API URL, CORS settings, and backend status."
                 : error?.message || "Network error while contacting Nove."
         );
 
@@ -127,11 +163,11 @@ async function request(
     }
 }
 
-// Health check
+// Health check (generous timeout for Render free-tier cold starts)
 export function checkHealth(baseUrl) {
     return request("/health", {
         baseUrl,
-        timeoutMs: 6000
+        timeoutMs: 30000
     });
 }
 
@@ -177,7 +213,7 @@ export function fetchMe({
     return request("/auth/me", {
         baseUrl,
         token,
-        timeoutMs: 8000
+        timeoutMs: 30000
     });
 }
 
@@ -212,21 +248,41 @@ export function updateUserRole({
     );
 }
 
-// Send chat message
+// Send chat message (with conversation history)
 export async function sendChatMessage({
     baseUrl,
     token,
     message,
+    history = [],
     signal
 }) {
+    const cleanHistory = Array.isArray(history)
+        ? history
+            .filter(
+                (msg) =>
+                    msg &&
+                    (msg.role === "user" || msg.role === "assistant") &&
+                    typeof msg.content === "string" &&
+                    msg.content.trim() &&
+                    !msg.isError
+            )
+            .slice(-8)
+            .map((msg) => ({
+                role: msg.role,
+                content: msg.content.slice(0, 2000)
+            }))
+        : [];
+
     const data = await request("/chat", {
         baseUrl,
         token,
         method: "POST",
         body: {
-            message
+            message,
+            history: cleanHistory
         },
-        signal
+        signal,
+        timeoutMs: 45000
     });
 
     return {
@@ -248,14 +304,23 @@ export async function sendChatMessage({
 export async function transcribeAudio({
     baseUrl,
     token,
+    audioBase64,
+    mimeType,
+    language,
     audio,
     signal
 }) {
+    const payload = audio ?? {
+        audioBase64,
+        mimeType,
+        language
+    };
+
     const data = await request("/voice/transcribe", {
         baseUrl,
         token,
         method: "POST",
-        body: audio,
+        body: payload,
         signal,
         timeoutMs: 60000
     });

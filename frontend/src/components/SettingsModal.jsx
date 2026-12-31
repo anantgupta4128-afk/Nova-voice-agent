@@ -12,7 +12,12 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { checkHealth, fetchUsers, updateUserRole } from '../services/api.js';
+import {
+  checkHealth,
+  fetchUsers,
+  normalizeApiBaseUrl,
+  updateUserRole,
+} from '../services/api.js';
 import {
   VOICE_LANGUAGES,
   getAvailableVoices,
@@ -151,7 +156,7 @@ export default function SettingsModal({
     e.preventDefault();
     onSave({
       ...draft,
-      apiBaseUrl: (draft.apiBaseUrl || '/api').trim().replace(/\/+$/, ''),
+      apiBaseUrl: normalizeApiBaseUrl(draft.apiBaseUrl),
     });
     onClose();
   };
@@ -399,8 +404,10 @@ export default function SettingsModal({
                       className="w-full rounded-xl border border-zinc-200 bg-stone-50 px-3 py-2 font-mono text-xs text-zinc-900 outline-none focus:border-amber-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                     />
                     <p className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                      Defaults to <code className="font-mono">/api</code>, which Vite proxies to your Express server at{' '}
-                      <code className="font-mono">http://localhost:8000</code>.
+                      Defaults to <code className="font-mono">/api</code> locally (Vite proxy to{' '}
+                      <code className="font-mono">http://localhost:8000</code>). In production, set{' '}
+                      <code className="font-mono">VITE_API_BASE_URL</code> to your backend URL ending in{' '}
+                      <code className="font-mono">/api</code>.
                     </p>
                   </div>
 

@@ -79,7 +79,7 @@ export default function AuthScreen({
               {backendStatus === 'online'
                 ? 'Backend connected'
                 : backendStatus === 'offline'
-                  ? 'Backend offline (start port 8000)'
+                  ? 'Backend offline (check API URL)'
                   : 'Checking backend…'}
             </span>
           </div>

@@ -1,3 +1,5 @@
+import { DEFAULT_API_URL, normalizeApiBaseUrl } from './api.js';
+
 const CONVERSATIONS_KEY = 'nove_conversations_v1';
 const LEGACY_CONVERSATIONS_KEY = 'chai_agent_conversations_v1';
 const SETTINGS_KEY = 'nove_settings_v1';
@@ -15,7 +17,7 @@ export const DEFAULT_VOICE_SETTINGS = {
 };
 
 export const DEFAULT_SETTINGS = {
-  apiBaseUrl: (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, ''),
+  apiBaseUrl: DEFAULT_API_URL,
   voice: { ...DEFAULT_VOICE_SETTINGS },
 };
 
@@ -70,10 +72,17 @@ export function loadSettings() {
       };
     }
     const parsed = JSON.parse(raw);
+    const savedUrl = String(parsed.apiBaseUrl || '').trim();
+    const shouldUseEnvDefault =
+      (!savedUrl || savedUrl.replace(/\/+$/, '') === '/api') &&
+      DEFAULT_API_URL !== '/api';
+
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
-      apiBaseUrl: (parsed.apiBaseUrl || DEFAULT_SETTINGS.apiBaseUrl).replace(/\/+$/, ''),
+      apiBaseUrl: shouldUseEnvDefault
+        ? DEFAULT_API_URL
+        : normalizeApiBaseUrl(savedUrl || DEFAULT_SETTINGS.apiBaseUrl),
       voice: {
         ...DEFAULT_VOICE_SETTINGS,
         ...(parsed.voice || {}),

@@ -18,6 +18,11 @@ if (!process.env.JWT_SECRET) {
 }
 
 const app = express();
+
+function normalizeOrigin(origin) {
+    return String(origin || "").trim().replace(/\/+$/, "");
+}
+
 const defaultOrigins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
@@ -25,20 +30,31 @@ const defaultOrigins = [
 ];
 
 const clientOrigin = process.env.CLIENT_ORIGIN
-    ? process.env.CLIENT_ORIGIN.split(",").map((origin) => origin.trim()).filter(Boolean)
+    ? process.env.CLIENT_ORIGIN.split(",").map(normalizeOrigin).filter(Boolean)
     : defaultOrigins;
 
 app.use(
     cors({
         origin(origin, callback) {
-            if (!origin || clientOrigin.includes(origin)) {
+            if (!origin) {
                 return callback(null, true);
             }
 
-            return callback(new Error("Not allowed by CORS"));
-        }
+            const normalized = normalizeOrigin(origin);
+            if (clientOrigin.includes(normalized)) {
+                return callback(null, true);
+            }
+
+            const err = new Error(`CORS blocked for origin: ${normalized}`);
+            err.status = 403;
+            return callback(err);
+        },
+        methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allowedHeaders: ["Content-Type", "Authorization", "Accept"],
+        optionsSuccessStatus: 204
     })
-);app.use("/api/voice/transcribe", express.json({ limit: "10mb" }));
+);
+app.use("/api/voice/transcribe", express.json({ limit: "10mb" }));
 app.use(express.json({ limit: "1mb" }));
 
 function sendAuth(res, user, status = 200) {
@@ -104,6 +120,15 @@ const MIME_TO_EXT = {
     "audio/x-wav": "wav",
     "audio/flac": "flac"
 };
+
+app.get("/", (_req, res) => {
+    res.json({
+        success: true,
+        service: "nove",
+        status: "running",
+        health: "/api/health"
+    });
+});
 
 app.get("/api/health", (_req, res) => {
     res.json({
@@ -307,6 +332,18 @@ app.post("/api/voice/transcribe", requireAuth, async (req, res) => {
     }
 });
 
-app.listen(process.env.PORT || 5000, () => {
-    console.log(`Nove API running on port ${process.env.PORT || 5000}`);
+app.use((err, _req, res, next) => {
+    if (res.headersSent) {
+        return next(err);
+    }
+    const status = err?.status || 500;
+    return res.status(status).json({
+        success: false,
+        message: status === 403 ? err.message : "Internal server error."
+    });
+});
+
+const PORT = process.env.PORT || 8000;
+app.listen(PORT, () => {
+    console.log(`Nove API running on port ${PORT}`);
 });
