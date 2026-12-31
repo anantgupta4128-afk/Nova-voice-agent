@@ -18,7 +18,12 @@ if (!process.env.JWT_SECRET) {
 }
 
 const app = express();
-const defaultOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"];
+const defaultOrigins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "https://nova-voice-agent-1.onrender.com"
+];
+
 const clientOrigin = process.env.CLIENT_ORIGIN
     ? process.env.CLIENT_ORIGIN.split(",").map((origin) => origin.trim()).filter(Boolean)
     : defaultOrigins;
@@ -29,11 +34,11 @@ app.use(
             if (!origin || clientOrigin.includes(origin)) {
                 return callback(null, true);
             }
+
             return callback(new Error("Not allowed by CORS"));
         }
     })
-);
-app.use("/api/voice/transcribe", express.json({ limit: "10mb" }));
+);app.use("/api/voice/transcribe", express.json({ limit: "10mb" }));
 app.use(express.json({ limit: "1mb" }));
 
 function sendAuth(res, user, status = 200) {
