@@ -1,171 +1,264 @@
-/**
- * Nove Backend API Client
- * Connects directly to the Express + LangChain backend (/api/*).
- */
+const DEFAULT_API_URL =
+    import.meta.env.VITE_API_URL || "/api";
 
 function normalizeBase(baseUrl) {
-  return (baseUrl || '/api').trim().replace(/\/+$/, '');
+    return (baseUrl || DEFAULT_API_URL)
+        .trim()
+        .replace(/\/+$/, "");
 }
 
-async function request(path, { baseUrl, token, method = 'GET', body, signal, timeoutMs = 30000 } = {}) {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(new Error('Request timed out')), timeoutMs);
+async function request(
+    path,
+    {
+        baseUrl,
+        token,
+        method = "GET",
+        body,
+        signal,
+        timeoutMs = 30000
+    } = {}
+) {
+    const controller = new AbortController();
 
-  const onExternalAbort = () => controller.abort(signal?.reason);
-  signal?.addEventListener('abort', onExternalAbort, { once: true });
+    const timeoutId = setTimeout(() => {
+        controller.abort();
+    }, timeoutMs);
 
-  const headers = {
-    Accept: 'application/json',
-  };
-  if (body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-  }
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
+    const onExternalAbort = () => {
+        controller.abort(signal?.reason);
+    };
 
-  try {
-    const res = await fetch(`${normalizeBase(baseUrl)}${path}`, {
-      method,
-      headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal: controller.signal,
+    signal?.addEventListener("abort", onExternalAbort, {
+        once: true
     });
 
-    const data = await res.json().catch(() => null);
+    const headers = {
+        Accept: "application/json"
+    };
 
-    if (!res.ok) {
-      const err = new Error(
-        data?.message || `Request failed with HTTP ${res.status}.`
-      );
-      err.status = res.status;
-      throw err;
+    if (body !== undefined) {
+        headers["Content-Type"] = "application/json";
     }
 
-    return data;
-  } catch (err) {
-    if (signal?.aborted) {
-      throw new DOMException('Request aborted', 'AbortError');
+    if (token) {
+        headers.Authorization = `Bearer ${token}`;
     }
-    if (err?.name === 'AbortError') {
-      throw new Error('Request timed out. Make sure the backend server is running.');
+
+    try {
+        const response = await fetch(
+            `${normalizeBase(baseUrl)}${path}`,
+            {
+                method,
+                headers,
+                body:
+                    body !== undefined
+                        ? JSON.stringify(body)
+                        : undefined,
+                signal: controller.signal
+            }
+        );
+
+        const responseText = await response.text();
+
+        let data = null;
+
+        if (responseText) {
+            try {
+                data = JSON.parse(responseText);
+            } catch {
+                if (response.ok) {
+                    throw new Error(
+                        `Backend returned an invalid JSON response (HTTP ${response.status}).`
+                    );
+                }
+            }
+        }
+
+        if (!response.ok) {
+            const error = new Error(
+                data?.message ||
+                `Request failed with HTTP ${response.status}.`
+            );
+
+            error.status = response.status;
+
+            throw error;
+        }
+
+        if (!data || typeof data !== "object") {
+            throw new Error(
+                "Backend returned an empty or invalid response."
+            );
+        }
+
+        return data;
+
+    } catch (error) {
+        if (signal?.aborted) {
+            throw new DOMException(
+                "Request aborted",
+                "AbortError"
+            );
+        }
+
+        if (error?.name === "AbortError") {
+            throw new Error(
+                "Request timed out. Please try again."
+            );
+        }
+
+        if (error?.status) {
+            throw error;
+        }
+
+        throw new Error(
+            error?.message === "Failed to fetch"
+                ? "Cannot reach the Nove backend. Check your API URL and backend status."
+                : error?.message || "Network error while contacting Nove."
+        );
+
+    } finally {
+        clearTimeout(timeoutId);
+
+        signal?.removeEventListener(
+            "abort",
+            onExternalAbort
+        );
     }
-    if (err?.status) {
-      throw err;
-    }
-    throw new Error(
-      err?.message === 'Failed to fetch'
-        ? 'Cannot reach the Nove backend. Start it with `npm run dev` on port 8000.'
-        : err?.message || 'Network error while contacting Nove.'
-    );
-  } finally {
-    clearTimeout(timeoutId);
-    signal?.removeEventListener('abort', onExternalAbort);
-  }
 }
 
+// Health check
 export function checkHealth(baseUrl) {
-  return request('/health', { baseUrl, timeoutMs: 6000 });
+    return request("/health", {
+        baseUrl,
+        timeoutMs: 6000
+    });
 }
 
-export function registerAccount({ baseUrl, name, email, password }) {
-  return request('/auth/register', {
+// Register
+export function registerAccount({
     baseUrl,
-    method: 'POST',
-    body: { name, email, password },
-  });
+    name,
+    email,
+    password
+}) {
+    return request("/auth/register", {
+        baseUrl,
+        method: "POST",
+        body: {
+            name,
+            email,
+            password
+        }
+    });
 }
 
-export function loginAccount({ baseUrl, email, password }) {
-  return request('/auth/login', {
+// Login
+export function loginAccount({
     baseUrl,
-    method: 'POST',
-    body: { email, password },
-  });
+    email,
+    password
+}) {
+    return request("/auth/login", {
+        baseUrl,
+        method: "POST",
+        body: {
+            email,
+            password
+        }
+    });
 }
 
-export function fetchMe({ baseUrl, token }) {
-  return request('/auth/me', {
+// Get authenticated user
+export function fetchMe({
+    baseUrl,
+    token
+}) {
+    return request("/auth/me", {
+        baseUrl,
+        token,
+        timeoutMs: 8000
+    });
+}
+
+// Admin: Get users
+export function fetchUsers({
+    baseUrl,
+    token
+}) {
+    return request("/admin/users", {
+        baseUrl,
+        token
+    });
+}
+
+// Admin: Update user role
+export function updateUserRole({
     baseUrl,
     token,
-    timeoutMs: 8000,
-  });
+    userId,
+    role
+}) {
+    return request(
+        `/admin/users/${encodeURIComponent(userId)}/role`,
+        {
+            baseUrl,
+            token,
+            method: "PATCH",
+            body: {
+                role
+            }
+        }
+    );
 }
 
-export function fetchUsers({ baseUrl, token }) {
-  return request('/admin/users', { baseUrl, token });
-}
-
-export function updateUserRole({ baseUrl, token, userId, role }) {
-  return request(`/admin/users/${encodeURIComponent(userId)}/role`, {
-    baseUrl,
-    token,
-    method: 'PATCH',
-    body: { role },
-  });
-}
-
+// Send chat message
 export async function sendChatMessage({
-  baseUrl,
-  token,
-  message,
-  history = [],
-  signal,
-}) {
-  const cleanHistory = history
-    .filter(
-      (msg) =>
-        msg &&
-        (msg.role === 'user' || msg.role === 'assistant') &&
-        typeof msg.content === 'string' &&
-        msg.content.trim() &&
-        !msg.isError
-    )
-    .slice(-8)
-    .map((msg) => ({
-      role: msg.role,
-      content: msg.content.slice(0, 2000),
-    }));
-
-  const data = await request('/chat', {
     baseUrl,
     token,
-    method: 'POST',
-    body: {
-      message,
-      history: cleanHistory,
-    },
-    signal,
-    timeoutMs: 45000,
-  });
+    message,
+    signal
+}) {
+    const data = await request("/chat", {
+        baseUrl,
+        token,
+        method: "POST",
+        body: {
+            message
+        },
+        signal
+    });
 
-  return {
-    content: data?.response || 'I heard you, but I do not have a reply yet.',
-    steps: Array.isArray(data?.steps) ? data.steps : [],
-    sources: Array.isArray(data?.sources) ? data.sources : [],
-  };
+    return {
+        content:
+            data?.response ||
+            "I heard you, but I do not have a reply yet.",
+
+        steps: Array.isArray(data?.steps)
+            ? data.steps
+            : [],
+
+        sources: Array.isArray(data?.sources)
+            ? data.sources
+            : []
+    };
 }
 
+// Voice transcription
 export async function transcribeAudio({
-  baseUrl,
-  token,
-  audioBase64,
-  mimeType,
-  language,
-  signal,
-}) {
-  const data = await request('/voice/transcribe', {
     baseUrl,
     token,
-    method: 'POST',
-    body: {
-      audioBase64,
-      mimeType,
-      language,
-    },
-    signal,
-    timeoutMs: 30000,
-  });
+    audio,
+    signal
+}) {
+    const data = await request("/voice/transcribe", {
+        baseUrl,
+        token,
+        method: "POST",
+        body: audio,
+        signal,
+        timeoutMs: 60000
+    });
 
-  return String(data?.text || '').trim();
+    return String(data?.text || "").trim();
 }

@@ -2,8 +2,14 @@ import jwt from "jsonwebtoken";
 import { findUserById } from "../auth/users.js";
 
 export function signToken(user) {
+    const userId = user.id || user._id?.toString();
+
+    if (!userId) {
+        throw new Error("User ID is missing.");
+    }
+
     return jwt.sign(
-        { sub: user.id, role: user.role },
+        { sub: userId, role: user.role },
         process.env.JWT_SECRET,
         { expiresIn: "7d" }
     );
