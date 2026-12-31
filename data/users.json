@@ -1,0 +1,10 @@
+[
+  {
+    "id": "feb98257-fe06-4147-965e-b0f9456a1144",
+    "name": "Anant Gupta",
+    "email": "anantgupta4128@gmail.com",
+    "passwordHash": "$2b$10$yvLCV5UWCI.u.CpgpOjItu.4p17OcCmnbW4lGGAVwHb/wt2EaJqmW",
+    "role": "admin",
+    "createdAt": "2026-12-25T13:38:21.171Z"
+  }
+]
